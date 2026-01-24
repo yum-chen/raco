@@ -4,8 +4,11 @@
 	"type": "module",
 	"private": true,
 	"scripts": {
-		"format": "bunx @biomejs/biome format --write .",
+		"format": "bun run format:js && bun run format:kcl",
+		"format:kcl": "bun run kcl:format app/main.k",
+		"format:js": "bunx @biomejs/biome format --write .",
 		"kcl:execute": "bun run scripts/execute.ts",
+		"kcl:format": "bun run scripts/format.ts",
 		"start": "bun run kcl:execute app/main.k"
 	},
 	"devDependencies": {
