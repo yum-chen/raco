@@ -5,7 +5,8 @@
 	"private": true,
 	"scripts": {
 		"format": "bunx @biomejs/biome format --write .",
-		"start": "bun run index.ts"
+		"kcl:execute": "bun run scripts/execute.ts",
+		"start": "bun run kcl:execute app/main.k"
 	},
 	"devDependencies": {
 		"@types/bun": "latest"

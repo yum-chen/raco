@@ -26,7 +26,8 @@ export async function execute(entryPath: string = "./main.k") {
 const entry = argv[2];
 
 if (!entry) {
-	console.error("Error: Please provide an entry file");
+	console.error("Error: Please provide an entry file.");
+	console.log("Usage: execute <entry>");
 	process.exit(1);
 }
 
