@@ -1,18 +1,19 @@
 /**
  * KCL parser integration for RACO configuration management
- * Integrates @kcl-lang/wasm-lib for configuration parsing and validation
+ * Uses @kcl-lang/wasm-lib via executeKCL for proper KCL parsing
  */
 
 import { RACOError } from "../errors/RACOError.js";
-import { ERROR_CODES } from "../errors/codes.js";
+import { executeKCL } from "./kcl-executor.js";
 import type {
 	RACOConfiguration,
 	RACOCoreSchema,
 	SchemaValidationResult,
 	SchemaValidationError,
 } from "./schema.js";
-import { RACO_CORE_SCHEMA_VERSION, loadCoreSchema } from "./schema.js";
+import { RACO_CORE_SCHEMA_VERSION } from "./schema.js";
 import { randomUUID } from "crypto";
+import * as yaml from "js-yaml";
 
 export interface KCLParseOptions {
 	strict?: boolean;
@@ -40,32 +41,26 @@ export class KCLParser {
 	}
 
 	/**
-	 * Initialize the KCL parser (simplified implementation)
-	 */
-	async initialize(): Promise<void> {
-		// For now, we'll use a simplified approach without KCL WASM
-		// This can be enhanced later with full KCL integration
-	}
-
-	/**
-	 * Parse KCL configuration file with schema validation
+	 * Parse KCL configuration file using @kcl-lang/wasm-lib
 	 */
 	async parseFile(
 		filePath: string,
 		options: KCLParseOptions = {},
 	): Promise<KCLParseResult> {
-		await this.initialize();
-
 		const startTime = Date.now();
 		const correlationId = randomUUID();
 
 		try {
-			// Read the configuration file
-			const configContent = await Bun.file(filePath).text();
-			return await this.parseString(configContent, {
-				...options,
-				workDir: options.workDir || filePath.split("/").slice(0, -1).join("/"),
-			});
+			// Execute KCL file using the proper KCL tooling
+			const kclOutput = await executeKCL(filePath);
+
+			// Parse the KCL output (which is YAML)
+			return await this.parseKCLOutput(
+				kclOutput,
+				options,
+				startTime,
+				correlationId,
+			);
 		} catch (error) {
 			if (error instanceof RACOError) {
 				throw error;
@@ -83,65 +78,37 @@ export class KCLParser {
 	}
 
 	/**
-	 * Parse KCL configuration from string content
-	 * For now, this expects JSON/YAML format that matches our schema
+	 * Parse KCL configuration from string content (assumes it's already KCL output)
 	 */
 	async parseString(
 		content: string,
 		options: KCLParseOptions = {},
 	): Promise<KCLParseResult> {
-		await this.initialize();
-
 		const startTime = Date.now();
 		const correlationId = randomUUID();
-		const warnings: SchemaValidationError[] = [];
 
 		try {
-			// Parse as JSON first (simplified approach)
+			// Try to parse as JSON first (for direct config objects)
 			let parsedConfig: any;
 			try {
-				// Try to parse as JSON
 				parsedConfig = JSON.parse(content);
 			} catch (jsonError) {
-				// If JSON parsing fails, try to parse as KCL-like format
-				parsedConfig = this.parseKCLFormat(content);
-			}
-
-			// Validate the parsed configuration structure
-			const validationResult = this.validateCoreSchema(parsedConfig);
-			if (!validationResult.valid) {
-				throw new RACOError(
-					"SCHEMA_VALIDATION_FAILED",
-					{
-						errors: validationResult.errors,
-						correlationId,
-					},
+				// If not JSON, assume it's KCL output and parse as YAML
+				return await this.parseKCLOutput(
+					content,
+					options,
+					startTime,
 					correlationId,
 				);
 			}
 
-			// Add any validation warnings
-			warnings.push(
-				...validationResult.errors.filter((e) => e.severity === "warning"),
+			// If it was JSON, validate and return
+			return await this.validateAndReturn(
+				parsedConfig,
+				options,
+				startTime,
+				correlationId,
 			);
-
-			// Construct the final configuration
-			const config: RACOConfiguration = {
-				core: parsedConfig as RACOCoreSchema,
-				extensions: [], // Extensions will be handled separately
-			};
-
-			const parseTime = Date.now() - startTime;
-
-			return {
-				config,
-				warnings,
-				metadata: {
-					parseTime,
-					schemaVersion: RACO_CORE_SCHEMA_VERSION,
-					correlationId,
-				},
-			};
 		} catch (error) {
 			if (error instanceof RACOError) {
 				throw error;
@@ -159,78 +126,96 @@ export class KCLParser {
 	}
 
 	/**
-	 * Parse simple KCL-like format (key = value)
+	 * Parse KCL output (YAML format) and extract the config
 	 */
-	private parseKCLFormat(content: string): any {
-		const result: any = {};
-		const lines = content.split("\n");
+	private async parseKCLOutput(
+		kclOutput: string,
+		options: KCLParseOptions,
+		startTime: number,
+		correlationId: string,
+	): Promise<KCLParseResult> {
+		try {
+			// Parse the YAML output from KCL
+			const yamlData = yaml.load(kclOutput) as any;
 
-		for (const line of lines) {
-			const trimmed = line.trim();
-			if (!trimmed || trimmed.startsWith("#")) continue;
-
-			// Simple key = value parsing
-			const match = trimmed.match(/^(\w+)\s*=\s*(.+)$/);
-			if (match) {
-				const [, key, value] = match;
-				result[key] = this.parseValue(value.trim());
+			// Extract the config object (KCL outputs usually have a 'config' key)
+			let configObject: any;
+			if (yamlData && yamlData.config) {
+				configObject = yamlData.config;
+			} else if (yamlData && (yamlData.version || yamlData.kind)) {
+				// Direct config object
+				configObject = yamlData;
+			} else {
+				throw new Error("No valid RACO configuration found in KCL output");
 			}
 
-			// Handle nested objects (simplified)
-			const objMatch = trimmed.match(/^(\w+)\s*=\s*\{$/);
-			if (objMatch) {
-				// This would need more complex parsing for real KCL
-				// For now, we'll keep it simple
-			}
+			return await this.validateAndReturn(
+				configObject,
+				options,
+				startTime,
+				correlationId,
+			);
+		} catch (error) {
+			throw new RACOError(
+				"INVALID_CONFIG",
+				{
+					error: error instanceof Error ? error.message : String(error),
+					kclOutput:
+						kclOutput.substring(0, 500) + (kclOutput.length > 500 ? "..." : ""),
+				},
+				correlationId,
+			);
 		}
-
-		return result;
 	}
 
 	/**
-	 * Parse a value from KCL format
+	 * Validate configuration and return result
 	 */
-	private parseValue(value: string): any {
-		// Remove quotes
-		if (
-			(value.startsWith('"') && value.endsWith('"')) ||
-			(value.startsWith("'") && value.endsWith("'"))
-		) {
-			return value.slice(1, -1);
-		}
+	private async validateAndReturn(
+		configObject: any,
+		options: KCLParseOptions,
+		startTime: number,
+		correlationId: string,
+	): Promise<KCLParseResult> {
+		const warnings: SchemaValidationError[] = [];
 
-		// Parse numbers
-		if (/^\d+$/.test(value)) {
-			return parseInt(value, 10);
-		}
-
-		if (/^\d+\.\d+$/.test(value)) {
-			return parseFloat(value);
-		}
-
-		// Parse booleans
-		if (value === "true" || value === "True") return true;
-		if (value === "false" || value === "False") return false;
-
-		// Parse arrays (simplified)
-		if (value.startsWith("[") && value.endsWith("]")) {
-			const items = value
-				.slice(1, -1)
-				.split(",")
-				.map((item) => this.parseValue(item.trim()));
-			return items;
-		}
-
-		// Parse objects (simplified)
-		if (value.startsWith("{") && value.endsWith("}")) {
-			try {
-				return JSON.parse(value);
-			} catch {
-				return {};
+		// Validate the parsed configuration structure
+		if (options.validateSchema !== false) {
+			const validationResult = this.validateCoreSchema(configObject);
+			if (!validationResult.valid) {
+				throw new RACOError(
+					"SCHEMA_VALIDATION_FAILED",
+					{
+						errors: validationResult.errors,
+						correlationId,
+					},
+					correlationId,
+				);
 			}
+
+			// Add any validation warnings
+			warnings.push(
+				...validationResult.errors.filter((e) => e.severity === "warning"),
+			);
 		}
 
-		return value;
+		// Construct the final configuration
+		const config: RACOConfiguration = {
+			core: configObject as RACOCoreSchema,
+			extensions: [], // Extensions will be handled separately
+		};
+
+		const parseTime = Date.now() - startTime;
+
+		return {
+			config,
+			warnings,
+			metadata: {
+				parseTime,
+				schemaVersion: RACO_CORE_SCHEMA_VERSION,
+				correlationId,
+			},
+		};
 	}
 
 	/**

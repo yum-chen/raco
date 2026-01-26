@@ -48,19 +48,19 @@ export class AppleContainerAdapter implements RuntimeAdapter {
 		this.timeout = options.timeout || 30000;
 	}
 
-	async create(spec: ContainerSpec): Promise<Container> {
+	async create(spec: ContainerSpec, id?: string): Promise<Container> {
 		// Validate environment and spec
 		await this.validateEnvironment();
 		await this.validateSpec(spec);
 
 		// Build container CLI command
-		const args = [
-			"create",
-			"--name",
-			spec.name,
-			"--vmnet-mode",
-			this.vmNetMode,
-		];
+		const args = ["create", "--detach", "--name", id || spec.name];
+
+		// Add network configuration (Apple Container uses --network instead of --vmnet-mode)
+		if (this.vmNetMode !== "shared") {
+			// Only add network option if not using default shared mode
+			args.push("--network", this.vmNetMode);
+		}
 
 		// Add environment variables
 		if (spec.env) {
@@ -119,10 +119,8 @@ export class AppleContainerAdapter implements RuntimeAdapter {
 			}
 		}
 
-		// Add restart policy
-		if (spec.restartPolicy && spec.restartPolicy !== "no") {
-			args.push("--restart", spec.restartPolicy);
-		}
+		// Note: Apple Container doesn't support --restart policy like Docker
+		// Restart behavior is handled by the container runtime/system
 
 		// Add image and command
 		args.push(spec.image);
@@ -491,7 +489,7 @@ export class AppleContainerAdapter implements RuntimeAdapter {
 
 		// Check macOS version
 		try {
-			const result = await this.executeCommand(["sw_vers", "-productVersion"]);
+			const result = await this.spawnProcess(["sw_vers", "-productVersion"]);
 			const version = result.stdout.trim();
 			const versionNumber = parseFloat(version);
 
@@ -549,10 +547,12 @@ export class AppleContainerAdapter implements RuntimeAdapter {
 
 		// Validate resource limits format
 		if (spec.resources?.limits?.memory) {
-			if (!/^\d+[bkmg]?$/i.test(spec.resources.limits.memory)) {
+			// Support both simple formats (1g, 512m) and Kubernetes formats (1Gi, 512Mi)
+			if (!/^\d+([bkmg]i?|[BKMG]i?)$/i.test(spec.resources.limits.memory)) {
 				throw new RACOError("INVALID_CONFIG", {
 					field: "resources.limits.memory",
-					message: "Invalid memory format. Use format like '512m', '1g'",
+					message:
+						"Invalid memory format. Use format like '512m', '1g', '512Mi', '1Gi'",
 				});
 			}
 		}
@@ -635,12 +635,14 @@ export class AppleContainerAdapter implements RuntimeAdapter {
 			for (const [port, bindings] of Object.entries(
 				appleContainer.NetworkSettings.Ports || {},
 			)) {
-				container.networkSettings.ports![port] = (bindings as any[]).map(
-					(binding: any) => ({
-						hostIp: binding.HostIp || "0.0.0.0",
-						hostPort: binding.HostPort || "",
-					}),
-				);
+				if (bindings && Array.isArray(bindings)) {
+					container.networkSettings.ports![port] = bindings.map(
+						(binding: any) => ({
+							hostIp: binding.HostIp || "0.0.0.0",
+							hostPort: binding.HostPort || "",
+						}),
+					);
+				}
 			}
 		}
 

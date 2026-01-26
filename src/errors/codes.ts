@@ -155,6 +155,15 @@ export const ERROR_CODES = {
 		retryable: true,
 		message: "State reconciliation failed",
 	},
+
+	// Generic runtime error
+	RUNTIME_ERROR: {
+		code: "RACO_E111",
+		severity: ErrorSeverity.ERROR,
+		category: ErrorCategory.RUNTIME_ERROR,
+		retryable: true,
+		message: "Runtime operation failed",
+	},
 } as const;
 
 export type ErrorCodeKey = keyof typeof ERROR_CODES;
@@ -226,4 +235,5 @@ export const ErrorCodes = {
 	DEPENDENCY_CYCLE: createErrorCode.bind(null, "DEPENDENCY_CYCLE"),
 	DEPLOYMENT_FAILED: createErrorCode.bind(null, "DEPLOYMENT_FAILED"),
 	RECONCILIATION_FAILED: createErrorCode.bind(null, "RECONCILIATION_FAILED"),
+	RUNTIME_ERROR: createErrorCode.bind(null, "RUNTIME_ERROR"),
 } as const;
