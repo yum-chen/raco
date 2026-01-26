@@ -1,16 +1,38 @@
 # RACO Configuration Management
 
-This module provides configuration management for RACO using external KCL (Kusion Configuration Language) files.
+This module provides configuration management for RACO using external KCL (Kubernetes Configuration Language) files organized as proper KCL modules.
 
 ## Architecture
 
-### External KCL Schema Files
+### KCL Module Structure
 
-Instead of embedding KCL schemas as strings, RACO uses external `.k` files for better maintainability:
+RACO uses a proper KCL module structure with external `.k` files:
 
-- **`schemas/core.k`** - Core RACO schema definitions (runtime-agnostic)
-- **`schemas/extensions.k`** - Runtime-specific extension schemas
-- **`examples/*.k`** - Example configurations demonstrating usage
+- **`src/config/schemas/`** - Main KCL module for RACO schemas
+  - `kcl.mod` - KCL module definition
+  - `main.k` - Module entry point with re-exports
+  - `core.k` - Core RACO schema definitions (runtime-agnostic)
+  - `extensions.k` - Runtime-specific extension schemas
+  - `test-config.k` - Test configuration for validation
+
+- **`examples/`** - Example configurations with local schema copies
+  - `container-simple.k` - Simple container example
+  - `fleet-webapp.k` - Multi-container fleet example
+  - `container-with-extensions.k` - Container with runtime extensions
+  - `schemas/` - Local schema copies for examples (to avoid import path issues)
+
+### KCL Module Configuration
+
+The schemas are organized as a proper KCL module:
+
+```toml
+# src/config/schemas/kcl.mod
+[package]
+name = "raco-schemas"
+edition = "v0.12.3"
+version = "0.1.0"
+description = "RACO (Runtime-Agnostic Container Orchestrator) configuration schemas"
+```
 
 ### Key Components
 
@@ -40,6 +62,23 @@ Instead of embedding KCL schemas as strings, RACO uses external `.k` files for b
    - KCL file parsing and validation utilities
 
 ## Usage Examples
+
+### Working with KCL Modules
+
+```bash
+# Initialize KCL module (already done)
+cd src/config/schemas
+kcl mod init
+
+# Run KCL configurations
+kcl run examples/container-simple.k
+kcl run examples/fleet-webapp.k
+kcl run examples/container-with-extensions.k
+
+# Test schema module
+cd src/config/schemas
+kcl run test-config.k
+```
 
 ### Loading and Parsing Configurations
 
@@ -116,14 +155,30 @@ Defines runtime-specific extensions:
 - `KubernetesExtensions` - Kubernetes-specific features
 - `AppleContainerExtensions` - Apple Container-specific features
 
+### Module Entry Point (`schemas/main.k`)
+
+Re-exports all schemas for easy access:
+
+```kcl
+# Import and re-export core schemas
+import .core
+import .extensions
+
+# Re-export all schemas for easy access
+RACOConfiguration = core.RACOConfiguration
+ContainerSpec = core.ContainerSpec
+FleetSpec = core.FleetSpec
+# ... other exports
+```
+
 ## Example Configurations
 
 ### Simple Container (`examples/container-simple.k`)
 
 ```kcl
-import .src.config.schemas.core
+import .schemas.core
 
-config: RACOConfiguration = {
+config: core.RACOConfiguration = {
     version = "v1.0.0"
     kind = "Container"
     spec = {
@@ -137,9 +192,9 @@ config: RACOConfiguration = {
 ### Fleet Configuration (`examples/fleet-webapp.k`)
 
 ```kcl
-import .src.config.schemas.core
+import .schemas.core
 
-config: RACOConfiguration = {
+config: core.RACOConfiguration = {
     version = "v1.0.0"
     kind = "Fleet"
     spec = {
@@ -153,14 +208,42 @@ config: RACOConfiguration = {
 }
 ```
 
-## Benefits of External KCL Files
+### Container with Extensions (`examples/container-with-extensions.k`)
 
-1. **Maintainability** - Schemas are easier to edit and version
-2. **IDE Support** - Better syntax highlighting and validation
-3. **Reusability** - Schemas can be imported across configurations
-4. **Modularity** - Core and extension schemas are separated
-5. **Validation** - KCL provides strong typing and validation
-6. **Documentation** - Self-documenting schema definitions
+```kcl
+import .schemas.core
+import .schemas.extensions
+
+config: core.RACOConfiguration = {
+    # ... container config
+}
+
+podmanExtensions: extensions.PodmanExtensions = {
+    systemdGenerate = True
+    cgroupsMode = "enabled"
+}
+```
+
+## Benefits of KCL Modules
+
+1. **Proper Module Structure** - Follows KCL best practices with `kcl.mod`
+2. **Maintainability** - Schemas are easier to edit and version
+3. **IDE Support** - Better syntax highlighting and validation
+4. **Reusability** - Schemas can be imported across configurations
+5. **Modularity** - Core and extension schemas are separated
+6. **Validation** - KCL provides strong typing and validation
+7. **Documentation** - Self-documenting schema definitions
+8. **CLI Compatibility** - Works with both KCL CLI and WASM library
+
+## Module Limitations
+
+**Note**: The `@kcl-lang/wasm-lib` has some limitations compared to the full KCL CLI:
+
+- Cross-directory imports may not work in WASM (hence local schema copies in examples)
+- Module resolution is more limited in the browser/WASM environment
+- Full KCL CLI provides better module support and import resolution
+
+For production use, consider using the full KCL CLI for validation and the WASM library for runtime parsing.
 
 ## Testing
 
@@ -174,4 +257,11 @@ The configuration system includes comprehensive tests:
 Run tests with:
 ```bash
 bun test src/config/ --run
+```
+
+## Demo
+
+Run the demo script to see all features in action:
+```bash
+bun run scripts/demo-kcl.ts
 ```

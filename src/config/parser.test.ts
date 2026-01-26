@@ -177,11 +177,13 @@ describe("KCL Parser", () => {
 						spec: fc.oneof(
 							// Valid Container spec
 							fc.record({
-								name: fc.string({ minLength: 1, maxLength: 50 }).filter(s => /^[a-zA-Z0-9-_]+$/.test(s)),
+								name: fc
+									.string({ minLength: 1, maxLength: 50 })
+									.filter((s) => /^[a-zA-Z0-9-_]+$/.test(s)),
 								image: fc.oneof(
 									fc.constant("nginx:latest"),
 									fc.constant("postgres:13"),
-									fc.constant("redis:alpine")
+									fc.constant("redis:alpine"),
 								),
 								ports: fc.option(
 									fc.array(
@@ -189,8 +191,8 @@ describe("KCL Parser", () => {
 											containerPort: fc.integer({ min: 1, max: 65535 }),
 											protocol: fc.constantFrom("tcp", "udp"),
 										}),
-										{ maxLength: 5 }
-									)
+										{ maxLength: 5 },
+									),
 								),
 								env: fc.option(fc.dictionary(fc.string(), fc.string())),
 								volumes: fc.option(
@@ -200,24 +202,28 @@ describe("KCL Parser", () => {
 											source: fc.string({ minLength: 1 }),
 											target: fc.string({ minLength: 1 }),
 										}),
-										{ maxLength: 3 }
-									)
+										{ maxLength: 3 },
+									),
 								),
 							}),
 							// Valid Fleet spec
 							fc.record({
-								name: fc.string({ minLength: 1, maxLength: 50 }).filter(s => /^[a-zA-Z0-9-_]+$/.test(s)),
+								name: fc
+									.string({ minLength: 1, maxLength: 50 })
+									.filter((s) => /^[a-zA-Z0-9-_]+$/.test(s)),
 								containers: fc.array(
 									fc.record({
-										name: fc.string({ minLength: 1, maxLength: 50 }).filter(s => /^[a-zA-Z0-9-_]+$/.test(s)),
+										name: fc
+											.string({ minLength: 1, maxLength: 50 })
+											.filter((s) => /^[a-zA-Z0-9-_]+$/.test(s)),
 										image: fc.oneof(
 											fc.constant("nginx:latest"),
-											fc.constant("postgres:13")
+											fc.constant("postgres:13"),
 										),
 									}),
-									{ minLength: 1, maxLength: 3 }
+									{ minLength: 1, maxLength: 3 },
 								),
-							})
+							}),
 						),
 					}),
 					// Invalid configurations (should fail validation with standardized errors)
@@ -273,7 +279,7 @@ describe("KCL Parser", () => {
 										fc.record({
 											protocol: fc.string(),
 											// Missing containerPort
-										})
+										}),
 									),
 								}),
 								// Invalid volume type
@@ -285,9 +291,9 @@ describe("KCL Parser", () => {
 											type: fc.constantFrom("invalid-type", "unknown"),
 											source: fc.string(),
 											target: fc.string(),
-										})
+										}),
 									),
-								})
+								}),
 							),
 						}),
 						// Fleet with invalid containers
@@ -311,63 +317,64 @@ describe("KCL Parser", () => {
 										fc.record({
 											// Missing name or image
 											name: fc.option(fc.string()),
-										})
+										}),
 									),
-								})
+								}),
 							),
-						})
-					)
+						}),
+					),
 				),
 				async (configObject) => {
 					try {
 						// Convert to JSON string for parsing
 						const configJson = JSON.stringify(configObject);
-						
+
 						// Attempt to parse the configuration
 						const result = await parser.parseString(configJson);
-						
+
 						// If parsing succeeds, the configuration should be valid
 						// Verify that the result has the expected structure
-						const hasValidStructure = 
+						const hasValidStructure =
 							result.config &&
 							result.config.core &&
-							typeof result.config.core.version === 'string' &&
-							typeof result.config.core.kind === 'string' &&
+							typeof result.config.core.version === "string" &&
+							typeof result.config.core.kind === "string" &&
 							result.config.core.spec &&
 							result.warnings !== undefined &&
 							Array.isArray(result.warnings) &&
 							result.metadata &&
-							typeof result.metadata.schemaVersion === 'string' &&
-							typeof result.metadata.correlationId === 'string';
-						
+							typeof result.metadata.schemaVersion === "string" &&
+							typeof result.metadata.correlationId === "string";
+
 						return hasValidStructure;
-						
 					} catch (error) {
 						// If parsing fails, it should be a RACOError with standardized error information
 						if (error instanceof Error) {
 							// Check if it's a RACOError (our standardized error)
-							const isRACOError = error.name === 'RACOError';
-							
+							const isRACOError = error.name === "RACOError";
+
 							// Check if the error message contains meaningful information
-							const hasDescriptiveMessage = error.message && error.message.length > 0;
-							
+							const hasDescriptiveMessage =
+								error.message && error.message.length > 0;
+
 							// For schema validation errors, check if they contain path information
-							const hasPathInfo = error.message.includes('path') || 
-											   error.message.includes('field') ||
-											   error.message.includes('spec') ||
-											   error.message.includes('version') ||
-											   error.message.includes('kind');
-							
+							const hasPathInfo =
+								error.message.includes("path") ||
+								error.message.includes("field") ||
+								error.message.includes("spec") ||
+								error.message.includes("version") ||
+								error.message.includes("kind");
+
 							// The error should be standardized and descriptive
 							return isRACOError && hasDescriptiveMessage && hasPathInfo;
 						}
-						
+
 						// Non-Error objects should not be thrown
 						return false;
 					}
-				}
+				},
 			),
-			{ numRuns: 100 }
+			{ numRuns: 100 },
 		);
 	});
 });

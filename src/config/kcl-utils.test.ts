@@ -52,7 +52,7 @@ describe("KCL File Manager", () => {
 
 		expect(fileInfo.path).toContain("container-simple.k");
 		expect(fileInfo.content).toContain("nginx-web");
-		expect(fileInfo.imports).toContain(".schemas.core");
+		expect(fileInfo.imports).toContain(".schemas.core"); // Updated to match new import format
 		expect(fileInfo.schemas).toHaveLength(0); // This file doesn't define schemas, just uses them
 	});
 
@@ -61,8 +61,8 @@ describe("KCL File Manager", () => {
 			"examples/container-with-extensions.k",
 		);
 
-		expect(fileInfo.imports).toContain(".schemas.core");
-		expect(fileInfo.imports).toContain(".schemas.extensions");
+		expect(fileInfo.imports).toContain(".schemas.core"); // Updated to match new import format
+		expect(fileInfo.imports).toContain(".schemas.extensions"); // Updated to match new import format
 	});
 
 	test("should extract schema definitions", async () => {

@@ -1,5 +1,271 @@
 # Runtime-Agnostic Container Orchestrator (RACO)
 
+A unified container orchestration system that provides a consistent interface for managing containers across multiple runtime environments using KCL (Kubernetes Configuration Language) for strongly-typed configuration.
+
+## Quick Start
+
+### Running the Demo
+
+To see RACO in action with example configurations:
+
+```bash
+# Run all examples
+bun start
+
+# Run a specific example
+bun run demo container-simple.k
+
+# Run the RACO demo configuration
+bun run demo raco-demo.k
+
+# Show help
+bun run demo --help
+```
+
+### Available Examples
+
+- `raco-standalone.k` - Complete standalone RACO demo with inline schema
+- `container-simple.k` - Basic nginx container configuration
+- `container-with-extensions.k` - Container with runtime-specific extensions
+- `fleet-webapp.k` - Multi-container web application stack
+- `raco-demo.k` - RACO demonstration configuration (requires schema imports)
+
+### Example Output
+
+When you run `bun start`, you'll see both the KCL execution results and RACO's analysis:
+
+```
+🚀 RACO Demo - Runtime-Agnostic Container Orchestrator
+
+📄 Processing: raco-standalone.k
+==================================================
+Configuration Content (preview):
+# RACO Standalone Demo Configuration
+# This example demonstrates RACO's core capabilities with inline schema
+...
+
+🚀 Executing KCL Configuration...
+✅ KCL execution successful!
+KCL Output:
+config:
+  version: v1.0.0
+  kind: Container
+  metadata:
+    name: raco-demo-web
+    labels:
+      app: raco-demo
+      component: web
+      managed-by: raco
+  spec:
+    name: raco-demo-web
+    image: nginx:alpine
+    ports:
+    - containerPort: 80
+      hostPort: 8080
+      protocol: tcp
+    env:
+      NGINX_HOST: localhost
+      NGINX_PORT: '80'
+      RACO_DEMO: 'true'
+    resources:
+      limits:
+        cpu: 500m
+        memory: 256Mi
+    healthCheck:
+      type: http
+      path: /
+      port: 80
+      initialDelaySeconds: 5
+      periodSeconds: 10
+    restartPolicy: always
+
+🔍 RACO Configuration Analysis...
+✅ RACO parsing successful!
+RACO Parse Metadata:
+  - Schema Version: v1.0.0
+  - Parse Time: 5ms
+  - Warnings: 0
+
+📋 RACO Parsed Configuration:
+  - Kind: Container
+  - Version: v1.0.0
+  - Name: raco-demo-web
+
+Container Details:
+  - Name: raco-demo-web
+  - Image: nginx:alpine
+  - Ports: 80/tcp
+  - Environment Variables: 3
+  - Resource Limits: Yes
+
+🔄 Testing Round-Trip Conversion...
+✅ Round-trip consistency: PASSED
+
+🎯 RACO Processing Summary:
+  - Configuration Type: Container
+  - Schema Validation: ✅ Passed
+  - Runtime Compatibility: Multi-runtime (Podman, Apple Container, Kubernetes)
+  - Deployment Target: Single container
+  - Resource Management: Enabled
+  - Next Steps: Ready for deployment with 'raco deploy <config>'
+```
+
+## Development
+
+### Running Tests
+
+```bash
+# Run all tests
+bun test
+
+# Run tests in watch mode
+bun test:watch
+
+# Run specific test file
+bun test src/config/parser.test.ts
+```
+
+### Formatting Code
+
+```bash
+# Format all code
+bun run format
+
+# Format only JavaScript/TypeScript
+bun run format:js
+
+# Format only KCL files
+bun run format:kcl
+```
+
+### Scripts
+
+- `bun start` - Run the RACO demo with all examples
+- `bun run demo <file>` - Run demo with specific configuration file
+- `bun test` - Run test suite
+- `bun run format` - Format all code
+- `bun run start:kcl` - Run the original KCL example (app/main.k)
+
+## Architecture Overview
+
+RACO provides a unified interface for container orchestration across multiple runtimes:
+
+- **KCL Configuration**: Strongly-typed configuration with built-in validation
+- **Runtime Adapters**: Pluggable adapters for Podman, Apple Container, and Kubernetes
+- **Schema Validation**: Comprehensive validation with detailed error reporting
+- **Multi-Runtime Support**: Deploy the same configuration to different container runtimes
+
+### Key Features
+
+- ✅ **Strongly-typed configurations** using KCL schema validation
+- ✅ **Multi-runtime compatibility** (Podman, Apple Container, Kubernetes)
+- ✅ **Property-based testing** for correctness guarantees
+- ✅ **Round-trip consistency** for configuration parsing and printing
+- ✅ **Comprehensive error handling** with standardized error codes
+- ✅ **Fleet orchestration** with dependency management
+- 🚧 **Runtime adapters** (in development)
+- 🚧 **CLI interface** (planned)
+- 🚧 **REST API** (planned)
+
+## Configuration Examples
+
+### Simple Container
+
+```kcl
+# examples/container-simple.k
+import .schemas.core
+
+config: core.RACOConfiguration = {
+    version = "v1.0.0"
+    kind = "Container"
+    metadata = {
+        name = "nginx-web"
+        labels = {
+            "app" = "nginx"
+            "version" = "1.0"
+        }
+    }
+    spec = {
+        name = "nginx-web"
+        image = "nginx:latest"
+        ports = [{
+            containerPort = 80
+            protocol = "tcp"
+        }]
+        resources = {
+            limits = {
+                cpu = "500m"
+                memory = "512Mi"
+            }
+        }
+    }
+}
+```
+
+### Multi-Container Fleet
+
+```kcl
+# examples/fleet-webapp.k
+import .schemas.core
+
+config: core.RACOConfiguration = {
+    version = "v1.0.0"
+    kind = "Fleet"
+    spec = {
+        name = "webapp-stack"
+        containers = [
+            {
+                name = "web"
+                image = "nginx:latest"
+                dependsOn = ["api"]
+            }
+            {
+                name = "api"
+                image = "node:18-alpine"
+                dependsOn = ["db"]
+                healthCheck = {
+                    type = "http"
+                    path = "/health"
+                    port = 3000
+                }
+            }
+            {
+                name = "db"
+                image = "postgres:13"
+                volumes = [{
+                    type = "volume"
+                    source = "postgres-data"
+                    target = "/var/lib/postgresql/data"
+                }]
+            }
+        ]
+    }
+}
+```
+
+## Project Status
+
+RACO is currently in active development. The core configuration management and schema validation system is implemented and tested. Runtime adapters and orchestration features are being developed according to the [implementation plan](.kiro/specs/raco/tasks.md).
+
+### Completed Features
+
+- ✅ KCL schema definition and validation
+- ✅ Configuration parsing with error reporting
+- ✅ Property-based testing framework
+- ✅ Round-trip configuration consistency
+- ✅ TypeScript type definitions
+- ✅ Comprehensive test suite
+
+### In Development
+
+- 🚧 Runtime adapter system
+- 🚧 Container lifecycle management
+- 🚧 Fleet orchestration
+- 🚧 CLI interface
+- 🚧 REST API
+
+See the [tasks.md](.kiro/specs/raco/tasks.md) file for the complete implementation roadmap.
+
 ---
 
 ## Executive Summary: 
