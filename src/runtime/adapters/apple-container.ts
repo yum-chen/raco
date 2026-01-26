@@ -104,7 +104,11 @@ export class AppleContainerAdapter implements RuntimeAdapter {
 				args.push("--memory", spec.resources.limits.memory);
 			}
 			if (spec.resources.limits.cpu) {
-				args.push("--cpus", spec.resources.limits.cpu);
+				// Apple Container expects integer CPU values
+				const cpuValue = spec.resources.limits.cpu;
+				const cpuNumber = parseFloat(cpuValue);
+				const cpuInt = Math.max(1, Math.ceil(cpuNumber)); // Round up to at least 1
+				args.push("--cpus", cpuInt.toString());
 			}
 		}
 
@@ -223,7 +227,8 @@ export class AppleContainerAdapter implements RuntimeAdapter {
 			const result = await this.executeCommand(["inspect", id]);
 			const data = JSON.parse(result.stdout);
 
-			if (!data || data.length === 0) {
+			// Apple Container returns empty array when container doesn't exist
+			if (!data || (Array.isArray(data) && data.length === 0)) {
 				throw new RACOError("CONTAINER_NOT_FOUND", { containerId: id });
 			}
 
@@ -324,7 +329,7 @@ export class AppleContainerAdapter implements RuntimeAdapter {
 	async healthCheck(): Promise<RuntimeHealth> {
 		try {
 			// Check if Apple Container binary exists and is executable
-			const result = await this.executeCommand(["version"]);
+			const result = await this.executeCommand(["--version"]);
 
 			// Parse version information
 			const versionMatch = result.stdout.match(/version\s+(\S+)/i);
