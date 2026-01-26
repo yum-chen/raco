@@ -9,6 +9,9 @@ export * from "./types/index.js";
 // Export error handling
 export * from "./errors/index.js";
 
+// Export runtime system
+export * from "./runtime/index.js";
+
 // Version information
 export const VERSION = "0.1.0";
 export const NAME = "RACO";
