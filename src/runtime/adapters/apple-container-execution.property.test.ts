@@ -57,8 +57,19 @@ const containerSpecArbitrary = (): fc.Arbitrary<ContainerSpec> =>
 			fc.record({
 				limits: fc.option(
 					fc.record({
-						memory: fc.option(fc.constantFrom("128m", "256m", "512m", "1g")),
-						cpu: fc.option(fc.constantFrom("0.1", "0.5", "1.0")),
+						memory: fc.option(
+							fc.constantFrom(
+								"128m",
+								"256m",
+								"512m",
+								"1g",
+								"128Mi",
+								"256Mi",
+								"512Mi",
+								"1Gi",
+							),
+						),
+						cpu: fc.option(fc.constantFrom("0.1", "0.5", "1", "2")),
 					}),
 				),
 			}),
@@ -75,7 +86,7 @@ const containerSpecArbitrary = (): fc.Arbitrary<ContainerSpec> =>
 	});
 
 const macOSVersionArbitrary = () =>
-	fc.constantFrom("26.0", "26.1", "25.0", "24.0");
+	fc.constantFrom("26.0", "26.1", "27.0", "25.0");
 const architectureArbitrary = () => fc.constantFrom("arm64", "x64");
 const platformArbitrary = () => fc.constantFrom("darwin", "linux", "win32");
 
@@ -91,7 +102,6 @@ describe("Apple Container CLI Execution Properties", () => {
 				async (platform, arch, version, spec) => {
 					const adapter = new AppleContainerAdapter({
 						binaryPath: "/usr/local/bin/container",
-						vmNetMode: "shared",
 						timeout: 1000,
 					});
 
@@ -149,7 +159,6 @@ describe("Apple Container CLI Execution Properties", () => {
 			fc.asyncProperty(containerSpecArbitrary(), async (spec) => {
 				const adapter = new AppleContainerAdapter({
 					binaryPath: "/usr/local/bin/container",
-					vmNetMode: "bridged",
 					timeout: 1000,
 				});
 
@@ -192,8 +201,6 @@ describe("Apple Container CLI Execution Properties", () => {
 				expect(createCommand).toContain("create");
 				expect(createCommand).toContain("--name");
 				expect(createCommand).toContain(spec.name);
-				expect(createCommand).toContain("--vmnet-mode");
-				expect(createCommand).toContain("bridged");
 				expect(createCommand).toContain(spec.image);
 
 				// Verify environment variables are properly formatted
@@ -234,7 +241,11 @@ describe("Apple Container CLI Execution Properties", () => {
 
 				if (spec.resources?.limits?.cpu) {
 					expect(createCommand).toContain("--cpus");
-					expect(createCommand).toContain(spec.resources.limits.cpu);
+					// Apple Container expects integer CPU values
+					const cpuValue = spec.resources.limits.cpu;
+					const cpuNumber = parseFloat(cpuValue);
+					const cpuInt = Math.max(1, Math.ceil(cpuNumber));
+					expect(createCommand).toContain(cpuInt.toString());
 				}
 
 				// Verify labels are properly formatted
@@ -260,7 +271,6 @@ describe("Apple Container CLI Execution Properties", () => {
 				async (volumeType, volumeName) => {
 					const adapter = new AppleContainerAdapter({
 						binaryPath: "/usr/local/bin/container",
-						vmNetMode: "shared",
 						timeout: 1000,
 					});
 
@@ -289,7 +299,7 @@ describe("Apple Container CLI Execution Properties", () => {
 					const mockSpawnProcess = spyOn(adapter as any, "spawnProcess");
 					mockSpawnProcess.mockImplementation((command: string[]) => {
 						if (command.includes("sw_vers")) {
-							return Promise.resolve({ stdout: "15.0", stderr: "" });
+							return Promise.resolve({ stdout: "26.0", stderr: "" });
 						}
 						if (command.includes("--version")) {
 							return Promise.resolve({
@@ -317,17 +327,14 @@ describe("Apple Container CLI Execution Properties", () => {
 				fc
 					.string({ minLength: 1, maxLength: 50 })
 					.filter((s) => s.startsWith("/")),
-				fc.constantFrom("shared", "bridged", "host"),
-				(binaryPath, vmNetMode) => {
+				(binaryPath) => {
 					const adapter = new AppleContainerAdapter({
 						binaryPath,
-						vmNetMode,
 						timeout: 1000,
 					});
 
 					// Verify configuration is stored
 					expect((adapter as any).binaryPath).toBe(binaryPath);
-					expect((adapter as any).vmNetMode).toBe(vmNetMode);
 				},
 			),
 			{ numRuns: 20 },
@@ -340,7 +347,6 @@ describe("Apple Container CLI Execution Properties", () => {
 			fc.property(
 				fc.record({
 					binaryPath: fc.option(fc.string()),
-					vmNetMode: fc.option(fc.constantFrom("shared", "bridged", "host")),
 					timeout: fc.option(fc.integer({ min: 1000, max: 60000 })),
 				}),
 				(options) => {
@@ -352,11 +358,7 @@ describe("Apple Container CLI Execution Properties", () => {
 					expect(capabilities.supportsNetworking).toBe(true);
 					expect(capabilities.supportsVolumes).toBe(true);
 					expect(capabilities.supportedVolumeTypes).toEqual(["bind"]);
-					expect(capabilities.supportedNetworkModes).toEqual([
-						"shared",
-						"bridged",
-						"host",
-					]);
+					expect(capabilities.supportedNetworkModes).toEqual([]); // No network mode options exposed
 					expect(capabilities.maxConcurrentContainers).toBe(10);
 				},
 			),
@@ -374,7 +376,6 @@ describe("Apple Container CLI Execution Properties", () => {
 				async (spec, containerId, errorMessage) => {
 					const adapter = new AppleContainerAdapter({
 						binaryPath: "/usr/local/bin/container",
-						vmNetMode: "shared",
 						timeout: 1000,
 					});
 
@@ -391,7 +392,7 @@ describe("Apple Container CLI Execution Properties", () => {
 					const mockSpawnProcess = spyOn(adapter as any, "spawnProcess");
 					mockSpawnProcess.mockImplementation((command: string[]) => {
 						if (command.includes("sw_vers")) {
-							return Promise.resolve({ stdout: "15.0", stderr: "" });
+							return Promise.resolve({ stdout: "26.0", stderr: "" });
 						}
 						if (command.includes("--version")) {
 							return Promise.resolve({
@@ -435,7 +436,6 @@ describe("Apple Container CLI Execution Properties", () => {
 				async (timeout, spec) => {
 					const adapter = new AppleContainerAdapter({
 						binaryPath: "/usr/local/bin/container",
-						vmNetMode: "shared",
 						timeout,
 					});
 
@@ -452,7 +452,7 @@ describe("Apple Container CLI Execution Properties", () => {
 					const mockSpawnProcess = spyOn(adapter as any, "spawnProcess");
 					mockSpawnProcess.mockImplementation((command: string[]) => {
 						if (command.includes("sw_vers")) {
-							return Promise.resolve({ stdout: "15.0", stderr: "" });
+							return Promise.resolve({ stdout: "26.0", stderr: "" });
 						}
 						if (command.includes("--version")) {
 							return Promise.resolve({
@@ -501,7 +501,6 @@ describe("Apple Container CLI Execution Properties", () => {
 				async (appleState, containerId) => {
 					const adapter = new AppleContainerAdapter({
 						binaryPath: "/usr/local/bin/container",
-						vmNetMode: "shared",
 						timeout: 1000,
 					});
 

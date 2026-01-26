@@ -23,7 +23,6 @@ import { RACOError } from "../../errors/RACOError.js";
 
 export interface AppleContainerAdapterOptions {
 	binaryPath?: string;
-	vmNetMode?: "shared" | "bridged" | "host";
 	timeout?: number;
 }
 
@@ -39,12 +38,10 @@ export interface AppleContainerInfo {
 
 export class AppleContainerAdapter implements RuntimeAdapter {
 	private binaryPath: string;
-	private vmNetMode: string;
 	private timeout: number;
 
 	constructor(options: AppleContainerAdapterOptions = {}) {
 		this.binaryPath = options.binaryPath || "/usr/local/bin/container";
-		this.vmNetMode = options.vmNetMode || "shared";
 		this.timeout = options.timeout || 30000;
 	}
 
@@ -55,12 +52,6 @@ export class AppleContainerAdapter implements RuntimeAdapter {
 
 		// Build container CLI command
 		const args = ["create", "--detach", "--name", id || spec.name];
-
-		// Add network configuration (Apple Container uses --network instead of --vmnet-mode)
-		if (this.vmNetMode !== "shared") {
-			// Only add network option if not using default shared mode
-			args.push("--network", this.vmNetMode);
-		}
 
 		// Add environment variables
 		if (spec.env) {
@@ -319,7 +310,7 @@ export class AppleContainerAdapter implements RuntimeAdapter {
 			supportsNetworking: true,
 			supportsVolumes: true,
 			supportedVolumeTypes: ["bind"], // VirtioFS only
-			supportedNetworkModes: ["shared", "bridged", "host"],
+			supportedNetworkModes: [], // Apple Container CLI doesn't expose network mode options
 			maxConcurrentContainers: 10, // Reasonable limit for local development
 		};
 	}
@@ -338,7 +329,6 @@ export class AppleContainerAdapter implements RuntimeAdapter {
 				version,
 				details: {
 					binaryPath: this.binaryPath,
-					vmNetMode: this.vmNetMode,
 					platform: "darwin",
 					arch: process.arch,
 				},
@@ -530,6 +520,18 @@ export class AppleContainerAdapter implements RuntimeAdapter {
 			throw new RACOError("INVALID_CONFIG", {
 				field: "image",
 				message: "Container image is required",
+			});
+		}
+
+		// Validate image format (should have at least name:tag or name@digest)
+		const trimmedImage = spec.image.trim();
+		if (trimmedImage.length < 3 || 
+			(!trimmedImage.includes(":") && !trimmedImage.includes("@")) ||
+			trimmedImage.startsWith(":") || trimmedImage.endsWith(":") ||
+			trimmedImage.includes("::") || trimmedImage.includes("  ")) {
+			throw new RACOError("INVALID_CONFIG", {
+				field: "image",
+				message: "Invalid image format. Use format like 'nginx:alpine' or 'nginx@sha256:...'",
 			});
 		}
 
