@@ -10,6 +10,8 @@ import type {
 	VolumeMount,
 	ResourceRequirements,
 } from "../types/index.js";
+import type { RACOConfiguration, RACOCoreSchema } from "../config/schema.js";
+import { RACO_CORE_SCHEMA_VERSION } from "../config/schema.js";
 
 // Arbitraries for property-based testing
 
@@ -23,9 +25,13 @@ export const portMappingArbitrary = (): fc.Arbitrary<PortMapping> =>
 
 export const volumeMountArbitrary = (): fc.Arbitrary<VolumeMount> =>
 	fc.record({
-		type: fc.constantFrom("bind", "volume", "tmpfs"),
-		source: fc.string({ minLength: 1, maxLength: 100 }),
-		target: fc.string({ minLength: 1, maxLength: 100 }),
+		type: fc.constantFrom("bind", "volume", "tmpfs", "configMap", "secret"),
+		source: fc
+			.string({ minLength: 1, maxLength: 100 })
+			.filter((s) => s.trim().length > 0),
+		target: fc
+			.string({ minLength: 1, maxLength: 100 })
+			.filter((s) => s.trim().length > 0),
 		readOnly: fc.option(fc.boolean()),
 		options: fc.option(fc.dictionary(fc.string(), fc.string())),
 	});
@@ -54,7 +60,20 @@ export const containerSpecArbitrary = (): fc.Arbitrary<ContainerSpec> =>
 		name: fc
 			.string({ minLength: 1, maxLength: 50 })
 			.filter((s) => /^[a-zA-Z0-9-_]+$/.test(s)),
-		image: fc.string({ minLength: 1, maxLength: 100 }),
+		image: fc.oneof(
+			fc.constant("nginx:latest"),
+			fc.constant("postgres:13"),
+			fc.constant("redis:alpine"),
+			fc.constant("ubuntu:20.04"),
+			fc
+				.string({ minLength: 3, maxLength: 100 })
+				.filter(
+					(s) =>
+						s.trim().length > 0 &&
+						!s.includes(" ") &&
+						/^[a-zA-Z0-9._/-]+(:[\w.-]+)?$/.test(s),
+				),
+		),
 		command: fc.option(fc.array(fc.string())),
 		args: fc.option(fc.array(fc.string())),
 		env: fc.option(fc.dictionary(fc.string(), fc.string())),
@@ -110,6 +129,59 @@ export const fleetSpecArbitrary = (): fc.Arbitrary<FleetSpec> =>
 			),
 		),
 		metadata: fc.option(fc.dictionary(fc.string(), fc.string())),
+	});
+
+// Arbitrary for RACO Core Schema
+export const racoCoreSchemaArbitrary = (): fc.Arbitrary<RACOCoreSchema> =>
+	fc.oneof(
+		// Container configuration
+		fc.record({
+			version: fc.constant(RACO_CORE_SCHEMA_VERSION),
+			kind: fc.constant("Container" as const),
+			metadata: fc.option(
+				fc.record({
+					name: fc
+						.string({ minLength: 1, maxLength: 50 })
+						.filter((s) => /^[a-zA-Z0-9-_]+$/.test(s)),
+					namespace: fc.option(fc.string()),
+					labels: fc.option(fc.dictionary(fc.string(), fc.string())),
+					annotations: fc.option(fc.dictionary(fc.string(), fc.string())),
+				}),
+			),
+			spec: containerSpecArbitrary(),
+		}),
+		// Fleet configuration
+		fc.record({
+			version: fc.constant(RACO_CORE_SCHEMA_VERSION),
+			kind: fc.constant("Fleet" as const),
+			metadata: fc.option(
+				fc.record({
+					name: fc
+						.string({ minLength: 1, maxLength: 50 })
+						.filter((s) => /^[a-zA-Z0-9-_]+$/.test(s)),
+					namespace: fc.option(fc.string()),
+					labels: fc.option(fc.dictionary(fc.string(), fc.string())),
+					annotations: fc.option(fc.dictionary(fc.string(), fc.string())),
+				}),
+			),
+			spec: fleetSpecArbitrary(),
+		}),
+	);
+
+// Arbitrary for RACO Configuration
+export const racoConfigurationArbitrary = (): fc.Arbitrary<RACOConfiguration> =>
+	fc.record({
+		core: racoCoreSchemaArbitrary(),
+		extensions: fc.option(
+			fc.array(
+				fc.record({
+					runtime: fc.constantFrom("podman", "apple-container", "kubernetes"),
+					version: fc.string(),
+					extensions: fc.dictionary(fc.string(), fc.anything()),
+				}),
+				{ maxLength: 3 },
+			),
+		),
 	});
 
 // Test utilities
